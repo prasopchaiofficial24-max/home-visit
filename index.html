@@ -15,6 +15,7 @@ const GRADE_TOTALS = {'ม.1':19,'ม.2':12,'ม.3':23,'ม.4':6,'ม.5':14,'ม
 const COL       = 'studentVisits';
 const PRINCIPAL = 'นายโกวิท สุพรรณ์';
 const PHOTO_UPLOAD_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxzbY4dA0XpEQ3OP1ENQY_kW5VzID6zgTNJazuBRo6z32aXsVdxGp8KUEJp5cvlrtpC/exec';
+const PHOTO_UPLOAD_TOKEN = 'ccf7273ffc49ac52050554414e1cef1bc8fad8c808bbc225'; // ต้องตรงกับ TOKEN ใน Apps Script
 </script>
 
 <link rel="icon" type="image/png" href="logo.png">
@@ -1717,7 +1718,7 @@ async function _photoApi(payload) {
   const res = await fetch(PHOTO_UPLOAD_ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ ...payload, token: PHOTO_UPLOAD_TOKEN })
   });
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || 'ไม่ทราบสาเหตุ');
