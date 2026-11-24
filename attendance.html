@@ -60,7 +60,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 .home-title{font-size:1.3rem;font-weight:800;margin-bottom:var(--sp-2);text-align:center}
 .home-sub{color:var(--muted);font-size:.88rem;text-align:center;margin-bottom:var(--sp-6)}
 .home-grid{display:grid;grid-template-columns:1fr;gap:var(--sp-3)}
-.home-btn{display:flex;align-items:center;gap:var(--sp-4);background:var(--card);border:1px solid var(--bdr);border-radius:var(--radius);padding:var(--sp-5);box-shadow:var(--sh);cursor:pointer;transition:var(--tr);text-align:right;text-decoration:none;color:inherit}
+.home-btn{display:flex;align-items:center;gap:var(--sp-4);background:var(--card);border:1px solid var(--bdr);border-radius:var(--radius);padding:var(--sp-5);box-shadow:var(--sh);cursor:pointer;transition:var(--tr);text-align:left;text-decoration:none;color:inherit}
 .home-btn:hover{box-shadow:var(--sh-md);transform:translateY(-2px);border-color:rgba(200,16,46,.25)}
 .home-btn .ico{width:52px;height:52px;border-radius:14px;background:var(--pri-l);color:var(--pri-d);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .home-btn .ico svg{width:26px;height:26px}
@@ -72,18 +72,20 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 .back-btn{background:transparent;border:1.5px solid var(--bdr);border-radius:10px;cursor:pointer;color:var(--txt);font-size:.85rem;padding:6px 10px;display:flex;align-items:center;gap:4px}
 .fg{margin-bottom:var(--sp-4)}
 .fg label{display:block;font-size:.82rem;font-weight:600;color:var(--txt);margin-bottom:6px}
-.fg input[type=text],.fg input[type=time],.fg input[type=password]{width:100%;padding:10px 12px;border:1.5px solid var(--bdr);border-radius:var(--radius-sm);font-size:.92rem;font-family:inherit}
+.fg input[type=text],.fg input[type=time],.fg input[type=password],.fg input[type=date]{width:100%;background:#fff;padding:10px 12px;border:1.5px solid var(--bdr);border-radius:var(--radius-sm);font-size:.92rem;font-family:inherit}
 .fg input:focus{outline:none;border-color:var(--pri)}
 .btn{padding:10px 18px;border-radius:var(--radius-sm);font-size:.88rem;font-weight:700;cursor:pointer;border:none;transition:var(--tr)}
 .btn-pri{background:var(--pri);color:#fff}
 .btn-pri:hover{background:var(--pri-d)}
 .btn-gray{background:var(--bdr-l);color:var(--txt)}
 .duty-table{width:100%;border-collapse:collapse;margin-bottom:var(--sp-5)}
+.card > .duty-table:last-child{margin-bottom:0}
 .duty-table th,.duty-table td{border:1px solid var(--bdr);padding:8px;font-size:.82rem}
 .duty-table th{background:var(--pri-ll);color:var(--pri-d);font-weight:700}
 .duty-table td input{width:100%;border:none;font-size:.85rem;font-family:inherit;padding:4px}
 .duty-table td input:focus{outline:1.5px solid var(--pri);border-radius:4px}
 .msg{font-size:.8rem;min-height:18px;margin-top:var(--sp-3)}
+.msg:empty{display:none}
 .msg.ok{color:var(--sec)}
 .msg.err{color:var(--dan)}
 .pin-box{max-width:320px;margin:60px auto;text-align:center}
@@ -93,8 +95,9 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 .fg select{width:100%;padding:10px 12px;border:1.5px solid var(--bdr);border-radius:var(--radius-sm);font-size:.92rem;font-family:inherit;background:#fff}
 .session-row{display:flex;gap:8px;margin-top:var(--sp-2)}
 .session-row .btn{flex:1}
-.chk-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--sp-3);flex-wrap:wrap;gap:8px}
-.chk-head-info{font-size:.85rem;color:var(--muted)}
+.chk-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:var(--sp-3);gap:8px}
+.chk-head-info{font-size:.85rem;color:var(--muted);flex:1;min-width:0;line-height:1.5}
+.chk-head .back-btn{flex-shrink:0;white-space:nowrap}
 .chk-head-info strong{color:var(--txt)}
 .att-row{background:var(--card);border:1px solid var(--bdr);border-radius:var(--radius-sm);padding:var(--sp-3);margin-bottom:var(--sp-2)}
 .att-row .nm{font-weight:700;font-size:.92rem;margin-bottom:8px}
@@ -240,7 +243,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
       <div class="card" style="margin-bottom:var(--sp-4)">
         <div class="fg" style="margin-bottom:var(--sp-1)"><label style="margin-bottom:0">เวรหน้าประตู</label></div>
         <div class="ds" id="dr-gate-hint" style="font-size:.78rem;color:var(--muted);margin-bottom:var(--sp-3)"></div>
-        <div class="fg"><label>บันทึกเหตุการณ์</label><input type="text" id="dr-gate-incident" placeholder="ไม่มี / ระบุเหตุการณ์ (จำนวนมาสายเช็คจากหน้าเช็คชื่อแล้ว ไม่ต้องกรอกซ้ำ)"></div>
+        <div class="fg"><label>บันทึกเหตุการณ์ <span style="font-weight:400;color:var(--muted);font-size:.76rem">(ไม่ต้องกรอกจำนวนมาสาย ระบบนับจากหน้าเช็คชื่อให้แล้ว)</span></label><input type="text" id="dr-gate-incident" placeholder="ไม่มี / ระบุเหตุการณ์"></div>
         <div class="fg" style="margin-bottom:0"><label>ผู้บันทึก</label><input type="text" id="dr-gate-reporter" placeholder="ชื่อครูเวร"></div>
       </div>
 
