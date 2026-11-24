@@ -49,7 +49,10 @@ const GENERAL_ADMIN_HEAD   = 'นายมงคล แสงย้อย';
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:15px;-webkit-font-smoothing:antialiased}
 .topbar{background:rgba(255,255,255,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--bdr);box-shadow:0 1px 0 rgba(0,0,0,.05);position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:var(--sp-3) var(--sp-4)}
-.tb-logo{font-size:1rem;font-weight:800;color:var(--pri-d);letter-spacing:-.02em}
+.tb-logo{font-size:1rem;font-weight:800;color:var(--pri-d);letter-spacing:-.02em;text-decoration:none;cursor:pointer}
+.back-to-hub-btn{display:inline-block;background:transparent;border:1.5px solid var(--bdr);border-radius:10px;color:var(--muted);font-size:.8rem;padding:6px 12px;margin-bottom:14px;font-family:inherit;text-decoration:none;transition:var(--tr)}
+.back-to-hub-btn:hover{background:var(--pri-l);border-color:rgba(200,16,46,.2);color:var(--pri-d)}
+.hub-back-row{text-align:center}
 .tb-logo span{color:var(--muted);font-size:.76rem;font-weight:400;margin-left:4px}
 .btn-gear{background:transparent;border:1.5px solid var(--bdr);border-radius:10px;cursor:pointer;color:var(--muted);font-size:.85rem;padding:var(--sp-2) var(--sp-3);transition:var(--tr)}
 .btn-gear:hover{background:var(--pri-l);border-color:rgba(200,16,46,.2);color:var(--pri-d)}
@@ -136,7 +139,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 <body>
 
 <div class="topbar">
-  <div class="tb-logo">จิกดู่วิทยา <span>เช็คชื่อนักเรียน</span></div>
+  <a class="tb-logo" href="index.html" title="กลับหน้าเลือกระบบ">จิกดู่วิทยา <span>เช็คชื่อนักเรียน</span></a>
   <button class="btn-gear" onclick="go('settings')" aria-label="ตั้งค่า">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:1.1em;height:1.1em"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
   </button>
@@ -146,6 +149,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 
   <!-- หน้าแรก -->
   <div id="view-home">
+    <div class="hub-back-row"><a class="back-to-hub-btn" href="index.html">← กลับหน้าเลือกระบบ</a></div>
     <div class="home-title">เช็คชื่อนักเรียน</div>
     <div class="home-sub">โรงเรียนจิกดู่วิทยา</div>
     <div class="home-grid">
