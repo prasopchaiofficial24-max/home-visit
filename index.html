@@ -530,7 +530,7 @@ body.booting .db-vis-row strong{
     <div class="fbody">
       <div id="photo-need-save" style="font-size:.85rem;color:var(--muted);display:none">กรุณาบันทึกข้อมูลนักเรียนก่อน แล้วจึงเพิ่มรูปได้ครับ</div>
       <div id="photo-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:420px"></div>
-      <input type="file" id="photo-file-input" accept="image/*" capture="environment" style="display:none" onchange="onPhotoFileSelected(event)">
+      <input type="file" id="photo-file-input" accept="image/*" style="display:none" onchange="onPhotoFileSelected(event)">
     </div>
   </div>
 
@@ -2083,6 +2083,7 @@ function getFormData() {
     if (origRec.obs !== undefined)           preserved.obs = origRec.obs;
     if (origRec.followup_log !== undefined)  preserved.followup_log = origRec.followup_log;
     if (origRec.editLog !== undefined)       preserved.editLog = origRec.editLog;
+    if (origRec.photos !== undefined)        preserved.photos = origRec.photos;
   }
   return {
     id:          editId,
@@ -3345,7 +3346,8 @@ async function renderSurvey() {
   if (!db) { out.innerHTML = '<div style="color:var(--muted);text-align:center;padding:40px">ไม่สามารถเชื่อมต่อ Firebase</div>'; return; }
 
   const gradeFilter = document.getElementById('sv-grade-filter')?.value || 'all';
-  const now = new Date(), year = now.getFullYear()+543, month = now.getMonth()+1;
+  const now = new Date(), month = now.getMonth()+1;
+  const year = now.getFullYear()+543 - (month<=4 ? 1 : 0); // ปีการศึกษาเริ่ม พ.ค. — ม.ค.–เม.ย. ยังเป็นปีก่อนหน้า
   const sem = month>=5&&month<=9 ? 1 : 2;
 
   try {
@@ -3534,12 +3536,12 @@ function renderTLLog(entries) {
     const realIdx = entries.length - 1 - ri;
     return `<div style="border:1px solid var(--bdr);border-radius:10px;padding:11px 13px;margin-bottom:8px;background:#fff;position:relative">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-        <span style="font-size:.78rem;color:var(--muted)">${e.date || ''}</span>
-        <span style="font-size:.8rem;font-weight:700;color:var(--pri-d)">${actionLabel[e.action] || e.action || '-'}</span>
+        <span style="font-size:.78rem;color:var(--muted)">${esc(e.date)}</span>
+        <span style="font-size:.8rem;font-weight:700;color:var(--pri-d)">${actionLabel[e.action] || esc(e.action) || '-'}</span>
         <button onclick="deleteTLEntry(${realIdx})" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:.75rem;padding:0 4px" title="ลบ">✕</button>
       </div>
-      ${e.note ? `<div style="font-size:.82rem;margin-bottom:4px"><b>ดำเนินการ:</b> ${e.note}</div>` : ''}
-      ${e.result ? `<div style="font-size:.82rem;color:var(--sec)"><b>ผล:</b> ${e.result}</div>` : ''}
+      ${e.note ? `<div style="font-size:.82rem;margin-bottom:4px"><b>ดำเนินการ:</b> ${esc(e.note)}</div>` : ''}
+      ${e.result ? `<div style="font-size:.82rem;color:var(--sec)"><b>ผล:</b> ${esc(e.result)}</div>` : ''}
     </div>`;
   }).join('');
 }
@@ -3640,7 +3642,8 @@ function drawSurveyChart(gradeStats) {
 async function checkCriticalAlert() {
   if (!db) return;
   try {
-    const now = new Date(), year = now.getFullYear()+543, month = now.getMonth()+1;
+    const now = new Date(), month = now.getMonth()+1;
+    const year = now.getFullYear()+543 - (month<=4 ? 1 : 0);
     const sem = month>=5&&month<=9 ? 1 : 2;
     const snap = await db.collection(SURVEY_COL)
       .where('year','==',year).where('semester','==',sem)
@@ -3737,7 +3740,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.body.classList.remove('booting');
   const cfg = getCfg();
   if (!cfg.year) {
-    cfg.year = String(new Date().getFullYear() + 543);
+    cfg.year = String(new Date().getFullYear() + 543 - (new Date().getMonth() < 4 ? 1 : 0));
     localStorage.setItem('sv_cfg', JSON.stringify(cfg));
   }
   renderDash();

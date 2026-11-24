@@ -1015,7 +1015,8 @@ function printReport() {
     const [y, m] = date.split('-').map(Number);
 
     document.getElementById('p-district').textContent = DISTRICT_NAME;
-    document.getElementById('p-term-line').textContent = `ภาคเรียนที่ ${sem} ปีการศึกษา ${y + 543}  ประจำเดือน ${THAI_MONTHS[m]} ${y + 543}`;
+    const acadYear = y + 543 - (m <= 4 ? 1 : 0); // ปีการศึกษาเริ่ม พ.ค. — ม.ค.–เม.ย. ยังเป็นปีก่อนหน้า
+    document.getElementById('p-term-line').textContent = `ภาคเรียนที่ ${sem} ปีการศึกษา ${acadYear}  ประจำเดือน ${THAI_MONTHS[m]} ${y + 543}`;
     document.getElementById('p-date-line').textContent = `วันที่ ${thaiDateLabel(date)}`;
 
     document.getElementById('p-points-table').innerHTML = buildPointsTableHtml(dutyData);
