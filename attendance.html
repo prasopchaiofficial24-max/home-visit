@@ -333,7 +333,8 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 
       <div class="card" style="margin-bottom:var(--sp-4)">
         <div class="fg">
-          <label>เวลาตัดสาย (มาหลังเวลานี้ = สาย)</label>
+          <label>เวลาตัดสาย (เวลาอ้างอิง)</label>
+          <div style="font-size:.78rem;color:var(--muted);margin-bottom:var(--sp-2)">ระบบไม่ได้ตัดสายให้อัตโนมัติ ครูประจำชั้นต้องกดปุ่ม "สาย" เอง เวลานี้ใช้บันทึกไว้กับข้อมูลเช็คชื่อเท่านั้น</div>
           <input type="time" id="cfg-late-time">
         </div>
         <button class="btn btn-pri" onclick="saveLateThreshold()">บันทึกเวลาตัดสาย</button>
@@ -458,6 +459,10 @@ function go(view) {
   if (view !== 'check' && _checkLoggedIn && _attDirty) {
     if (!confirm('มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการออกจากหน้านี้โดยไม่บันทึกหรือไม่?')) return;
   }
+  if (view !== 'duty' && _dutyDirty) {
+    if (!confirm('มีการแก้ไขรายงานครูเวรที่ยังไม่ได้บันทึก ต้องการออกจากหน้านี้โดยไม่บันทึกหรือไม่?')) return;
+    _dutyDirty = false;
+  }
   location.hash = '#' + view;
 }
 
@@ -520,6 +525,12 @@ let _roster = [];
 let _attRecords = {}; // studentId -> {status, note}
 let _checkLoggedIn = false;
 let _attDirty = false;
+let _attTouched = new Set();
+let _dutyDirty = false;
+
+window.addEventListener('beforeunload', e => {
+  if ((_checkLoggedIn && _attDirty) || _dutyDirty) { e.preventDefault(); e.returnValue = ''; }
+});
 
 function initCheckLogin() {
   const sel = document.getElementById('chk-grade');
@@ -583,6 +594,7 @@ async function startCheck(session) {
   }
 
   _attRecords = {};
+  _attTouched = new Set();
   _roster.forEach(s => { _attRecords[s.id] = { status: 'present', note: '' }; });
 
   try {
@@ -631,36 +643,58 @@ function renderCheckSummary() {
   ).join('');
 }
 
+function markAttEdited(studentId) {
+  _attTouched.add(studentId);
+  _attDirty = true;
+  const msg = document.getElementById('chk-save-msg');
+  msg.className = 'msg';
+  msg.textContent = '';
+}
+
 function setStatus(studentId, status) {
   if (!_attRecords[studentId]) return;
   _attRecords[studentId].status = status;
-  _attDirty = true;
+  markAttEdited(studentId);
   renderCheckList();
 }
 
 function updateNote(studentId, val) {
   if (!_attRecords[studentId]) return;
   _attRecords[studentId].note = val;
-  _attDirty = true;
+  markAttEdited(studentId);
 }
 
+// บันทึกเฉพาะนักเรียนที่ครูแตะแก้ในหน้านี้ ส่วนคนอื่นใช้ค่าที่อยู่ในฐานข้อมูลตอนบันทึก
+// (กันครูอีกคนในชั้นเดียวกันที่เช็คไว้ก่อนหน้า ถูกเขียนทับด้วยข้อมูลเก่าในหน้านี้)
 async function saveAttendance() {
   const msg = document.getElementById('chk-save-msg');
   const docId = `${_checkDate}_${_checkGrade}_${_checkSession}`;
-  const records = {};
-  Object.keys(_attRecords).forEach(sid => {
-    records[sid] = { status: _attRecords[sid].status, note: (_attRecords[sid].note || '').trim() };
-  });
+  const ref = db.collection(ATT_COL).doc(docId);
+  const mine = sid => ({ status: _attRecords[sid].status, note: (_attRecords[sid].note || '').trim() });
   try {
-    await db.collection(ATT_COL).doc(docId).set({
-      date: _checkDate,
-      grade: _checkGrade,
-      session: _checkSession,
-      lateThreshold: _lateThreshold,
-      records,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    }, { merge: true });
+    const finalRecords = await db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      const existing = (snap.exists && snap.data().records) || {};
+      const records = {};
+      Object.keys(_attRecords).forEach(sid => {
+        if (_attTouched.has(sid) || !existing[sid]) records[sid] = mine(sid);
+      });
+      tx.set(ref, {
+        date: _checkDate,
+        grade: _checkGrade,
+        session: _checkSession,
+        lateThreshold: _lateThreshold,
+        records,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      return { ...existing, ...records };
+    });
+    Object.keys(finalRecords).forEach(sid => {
+      if (_attRecords[sid]) _attRecords[sid] = { status: finalRecords[sid].status || 'present', note: finalRecords[sid].note || '' };
+    });
+    _attTouched = new Set();
     _attDirty = false;
+    renderCheckList();
     msg.className = 'msg ok';
     msg.textContent = 'บันทึกแล้ว';
   } catch (e) {
@@ -862,8 +896,21 @@ const DUTY_FIELDS = {
   flag: ['topic', 'reporter']
 };
 
+let _dutyLoadedDate = null;
 async function loadDutyReport() {
-  const date = document.getElementById('dr-date').value || todayISO();
+  const dateEl = document.getElementById('dr-date');
+  if (_dutyDirty && _dutyLoadedDate && dateEl.value !== _dutyLoadedDate) {
+    if (!confirm('มีการแก้ไขรายงานครูเวรที่ยังไม่ได้บันทึก ต้องการเปลี่ยนวันที่โดยไม่บันทึกหรือไม่?')) {
+      dateEl.value = _dutyLoadedDate;
+      return;
+    }
+  }
+  const date = dateEl.value || todayISO();
+  _dutyLoadedDate = date;
+  _dutyDirty = false;
+  const dmsg = document.getElementById('dr-save-msg');
+  dmsg.className = 'msg';
+  dmsg.textContent = '';
   await getDutySchedule();
   updateDutyHints(date);
 
@@ -900,6 +947,7 @@ async function saveDutyReport() {
       ...data,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     }, { merge: true });
+    _dutyDirty = false;
     msg.className = 'msg ok';
     msg.textContent = 'บันทึกแล้ว';
   } catch (e) {
@@ -907,6 +955,14 @@ async function saveDutyReport() {
     msg.textContent = 'บันทึกไม่สำเร็จ กรุณาลองใหม่';
   }
 }
+
+document.getElementById('duty-body').addEventListener('input', e => {
+  if (e.target.id === 'dr-date') return;
+  _dutyDirty = true;
+  const m = document.getElementById('dr-save-msg');
+  m.className = 'msg';
+  m.textContent = '';
+});
 
 // ── พิมพ์รายงาน A4 ──
 let _printState = null;
@@ -1031,13 +1087,15 @@ function printReport() {
     const rosterAll = await getRosterAll();
     document.getElementById('p-stats-table').innerHTML = buildStatsTableHtml(rosterAll, morningDocs);
 
-    const totalAll = GRADES.reduce((a, g) => a + (rosterAll[g] ? rosterAll[g].male + rosterAll[g].female : 0), 0);
+    const checkedGrades = GRADES.filter(g => morningDocs.some(d => d.grade === g));
+    const totalChecked = checkedGrades.reduce((a, g) => a + (rosterAll[g] ? rosterAll[g].male + rosterAll[g].female : 0), 0);
     const present = morningDocs.reduce((a, d) => {
       const c = Object.values(d.records || {}).filter(r => r.status === 'present' || r.status === 'late').length;
       return a + c;
     }, 0);
-    const pct = totalAll ? ((present / totalAll) * 100).toFixed(1) : '0.0';
-    document.getElementById('p-percent-line').textContent = `มาเรียนคิดเป็นร้อยละ ${pct}`;
+    const pct = totalChecked ? ((present / totalChecked) * 100).toFixed(1) : '0.0';
+    const partial = checkedGrades.length < GRADES.length ? ` (คำนวณจาก ${checkedGrades.length} ชั้นที่เช็คแล้ว จากทั้งหมด ${GRADES.length} ชั้น)` : '';
+    document.getElementById('p-percent-line').textContent = `มาเรียนคิดเป็นร้อยละ ${pct}${partial}`;
 
     document.getElementById('p-daily-log').textContent = (dutyData && dutyData.dailyLog) || '-';
 
