@@ -718,14 +718,22 @@ async function saveAttendance() {
       Object.keys(_attRecords).forEach(sid => {
         if (_attTouched.has(sid) || !existing[sid]) records[sid] = mine(sid);
       });
-      tx.set(ref, {
+      const meta = {
         date: _checkDate,
         grade: _checkGrade,
         session: _checkSession,
         lateThreshold: _lateThreshold,
-        records,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true });
+      };
+      if (!snap.exists) {
+        tx.set(ref, { ...meta, records });
+      } else {
+        // อัปเดตทีละคนด้วย field path (records.<id>) — ห้ามส่ง records เป็น map ว่าง/ทั้งก้อนด้วย set+merge
+        // เพราะ map ว่างจะไปแทนที่ข้อมูลทั้งหมดของวันนั้น (เกิดตอนกดบันทึกซ้ำโดยไม่ได้แก้ใคร)
+        const upd = { ...meta };
+        Object.keys(records).forEach(sid => { upd['records.' + sid] = records[sid]; });
+        tx.update(ref, upd);
+      }
       return { ...existing, ...records };
     });
     Object.keys(finalRecords).forEach(sid => {
