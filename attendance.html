@@ -13,6 +13,8 @@ const ROSTER_COL   = 'roster';
 const DUTY_DAYS    = ['mon','tue','wed','thu','fri'];
 const DUTY_DAY_LBL = {mon:'จันทร์',tue:'อังคาร',wed:'พุธ',thu:'พฤหัสบดี',fri:'ศุกร์'};
 const GRADES       = ['ม.1','ม.2','ม.3','ม.4','ม.5','ม.6'];
+// รายชื่อสำหรับช่วยพิมพ์ชื่อผู้บันทึกเวร (พิมพ์ชื่ออื่นเองได้เสมอ)
+const TEACHER_NAMES = ['นางสาววันทนีย์ ไชยมงคล','นางสาวไอรินทร์ อัครศักดิ์ศรี','นางสาวพรอุมา จิตตัง','นางสาวอรวรรณ สุดาชม','นายเทียนชัย ทาเงิน','นายณัฐภัทร สังข์ขาว','นางสาวอรอิริยา ศิริวาลย์','นายฉัตรชัย สนิทชัย','นายวสันต์ สานัดถ์','นายประสพชัย มหาวงศ์','นางสาวอนัญญา หามทอง','นายมงคล แสงย้อย','นายปฏิรูป เธียรประมุข'];
 const ATT_STATUS   = ['present','absent','leave','late'];
 const ATT_STATUS_LBL = {present:'มา',absent:'ขาด',leave:'ลา',late:'สาย'};
 const THAI_MONTHS  = ['','มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
@@ -84,6 +86,8 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 .duty-table th{background:var(--pri-ll);color:var(--pri-d);font-weight:700}
 .duty-table td input{width:100%;border:none;font-size:.85rem;font-family:inherit;padding:4px}
 .duty-table td input:focus{outline:1.5px solid var(--pri);border-radius:4px}
+.quick-btn{background:var(--pri-l);color:var(--pri-d);border:1px solid rgba(200,16,46,.2);border-radius:999px;padding:6px 14px;font-size:.78rem;font-weight:600;font-family:inherit;cursor:pointer;margin-bottom:var(--sp-3)}
+.quick-btn:hover{background:rgba(200,16,46,.15)}
 .msg{font-size:.8rem;min-height:18px;margin-top:var(--sp-3)}
 .msg:empty{display:none}
 .msg.ok{color:var(--sec)}
@@ -248,29 +252,33 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
         <div class="fg" style="margin-bottom:var(--sp-1)"><label style="margin-bottom:0">เวรหน้าประตู</label></div>
         <div class="ds" id="dr-gate-hint" style="font-size:.78rem;color:var(--muted);margin-bottom:var(--sp-3)"></div>
         <div class="fg"><label>บันทึกเหตุการณ์ <span style="font-weight:400;color:var(--muted);font-size:.76rem">(ไม่ต้องกรอกจำนวนมาสาย ระบบนับจากหน้าเช็คชื่อให้แล้ว)</span></label><input type="text" id="dr-gate-incident" placeholder="ไม่มี / ระบุเหตุการณ์"></div>
-        <div class="fg" style="margin-bottom:0"><label>ผู้บันทึก</label><input type="text" id="dr-gate-reporter" placeholder="ชื่อครูเวร"></div>
+        <div><button type="button" class="quick-btn" onclick="quickFill({'dr-gate-incident':'ไม่มีเหตุการณ์'})">ไม่มีเหตุการณ์</button></div>
+        <div class="fg" style="margin-bottom:0"><label>ผู้บันทึก</label><input type="text" id="dr-gate-reporter" list="teacher-names" placeholder="ชื่อครูเวร"></div>
       </div>
 
       <div class="card" style="margin-bottom:var(--sp-4)">
         <div class="fg" style="margin-bottom:var(--sp-1)"><label style="margin-bottom:0">เวรตรวจอาคาร</label></div>
-        <div class="ds" id="dr-building-hint" style="font-size:.78rem;color:var(--muted);margin-bottom:var(--sp-3)"></div>
+        <div class="ds" style="font-size:.78rem;color:var(--muted);margin-bottom:var(--sp-3)">ไม่มีตารางประจำวัน ใครตรวจวันนั้นให้กรอกชื่อเอง (พิมพ์แล้วเลือกจากรายการ หรือพิมพ์ชื่ออื่นได้)</div>
+        <div class="fg"><label>ชื่อผู้ตรวจอาคาร</label><input type="text" id="dr-building-reporter" list="teacher-names" placeholder="พิมพ์ชื่อผู้ตรวจ"></div>
+        <div><button type="button" class="quick-btn" onclick="quickFill({'dr-building-condition':'เรียบร้อยดี','dr-building-electric':'ปกติ','dr-building-water':'ปกติ','dr-building-damage':'ไม่มี'})">ปกติทั้งหมด (กรอกให้ทั้ง 4 ช่อง)</button></div>
         <div class="fg"><label>ความเรียบร้อย</label><input type="text" id="dr-building-condition" placeholder="เรียบร้อยดี / มีปัญหา..."></div>
         <div class="fg"><label>ไฟ</label><input type="text" id="dr-building-electric" placeholder="ปกติ / ระบุปัญหา"></div>
         <div class="fg"><label>น้ำ</label><input type="text" id="dr-building-water" placeholder="ปกติ / ระบุปัญหา"></div>
-        <div class="fg"><label>ความเสียหาย</label><input type="text" id="dr-building-damage" placeholder="ไม่มี / ระบุความเสียหาย"></div>
-        <div class="fg" style="margin-bottom:0"><label>ผู้บันทึก</label><input type="text" id="dr-building-reporter" placeholder="ชื่อครูเวร"></div>
+        <div class="fg" style="margin-bottom:0"><label>ความเสียหาย</label><input type="text" id="dr-building-damage" placeholder="ไม่มี / ระบุความเสียหาย"></div>
       </div>
 
       <div class="card" style="margin-bottom:var(--sp-4)">
         <div class="fg" style="margin-bottom:var(--sp-1)"><label style="margin-bottom:0">เวรพูดหน้าเสาธง</label></div>
         <div class="ds" id="dr-flag-hint" style="font-size:.78rem;color:var(--muted);margin-bottom:var(--sp-3)"></div>
         <div class="fg"><label>หัวข้อที่พูด</label><input type="text" id="dr-flag-topic" placeholder="หัวข้อที่พูดหน้าเสาธง"></div>
-        <div class="fg" style="margin-bottom:0"><label>ผู้บันทึก</label><input type="text" id="dr-flag-reporter" placeholder="ชื่อครูเวร"></div>
+        <div class="fg" style="margin-bottom:0"><label>ผู้บันทึก</label><input type="text" id="dr-flag-reporter" list="teacher-names" placeholder="ชื่อครูเวร"></div>
       </div>
 
       <div class="card" style="margin-bottom:var(--sp-4)">
-        <div class="fg" style="margin-bottom:0"><label>บันทึกเหตุการณ์วันนี้ (ภาพรวมทั้งวัน)</label><input type="text" id="dr-daily-log" placeholder="ไม่มีเหตุการณ์ผิดปกติ / ระบุเหตุการณ์"></div>
+        <div class="fg"><label>บันทึกเหตุการณ์วันนี้ (ภาพรวมทั้งวัน)</label><input type="text" id="dr-daily-log" placeholder="ไม่มีเหตุการณ์ผิดปกติ / ระบุเหตุการณ์"></div>
+        <button type="button" class="quick-btn" style="margin-bottom:0" onclick="quickFill({'dr-daily-log':'ไม่มีเหตุการณ์ผิดปกติ'})">ไม่มีเหตุการณ์ผิดปกติ</button>
       </div>
+      <datalist id="teacher-names"></datalist>
 
       <button class="btn btn-pri" style="width:100%" onclick="saveDutyReport()">บันทึกรายงานครูเวร</button>
       <div class="msg" id="dr-save-msg"></div>
@@ -358,10 +366,11 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
       <div class="card">
         <div class="fg" style="margin-bottom:var(--sp-3)">
           <label style="margin-bottom:var(--sp-2)">ตารางเวรประจำวัน (จันทร์–ศุกร์)</label>
+          <div style="font-size:.78rem;color:var(--muted)">เวรตรวจอาคารไม่มีตารางประจำ ผู้ตรวจกรอกชื่อเองในหน้ารายงานครูเวรแต่ละวัน</div>
         </div>
         <table class="duty-table" id="duty-table">
           <thead>
-            <tr><th>วัน</th><th>เวรหน้าประตู</th><th>เวรตรวจอาคาร</th><th>เวรหน้าเสาธง</th></tr>
+            <tr><th>วัน</th><th>เวรหน้าประตู</th><th>เวรหน้าเสาธง</th></tr>
           </thead>
           <tbody id="duty-tbody"></tbody>
         </table>
@@ -952,7 +961,6 @@ function updateDutyHints(date) {
   const sched = (_dutyScheduleCache && _dutyScheduleCache[dayKey]) || {};
   const dayLbl = DUTY_DAY_LBL[dayKey] || 'วันหยุด';
   document.getElementById('dr-gate-hint').textContent = `ตารางเวรวัน${dayLbl}: ${sched.gate || '-'}`;
-  document.getElementById('dr-building-hint').textContent = `ตารางเวรวัน${dayLbl}: ${sched.building || '-'}`;
   document.getElementById('dr-flag-hint').textContent = `ตารางเวรวัน${dayLbl}: ${sched.flag || '-'}`;
 }
 
@@ -986,15 +994,29 @@ async function loadDutyReport() {
     if (doc.exists) data = doc.data();
   } catch (e) {}
 
+  const daySched = (_dutyScheduleCache && _dutyScheduleCache[dayKeyFromDate(date)]) || {};
   Object.keys(DUTY_FIELDS).forEach(section => {
     const sectionData = data[section] || {};
     DUTY_FIELDS[section].forEach(f => {
       const el = document.getElementById(`dr-${section}-${f}`);
-      if (el) el.value = sectionData[f] || '';
+      if (!el) return;
+      // ผู้บันทึกเวรหน้าประตู/เสาธงที่ยังว่าง ใส่ชื่อตามตารางเวรให้ก่อน (แก้ได้ถ้ามีคนแทน) ส่วนตรวจอาคารไม่มีตาราง ให้กรอกเอง
+      el.value = sectionData[f] || (f === 'reporter' && section !== 'building' ? (daySched[section] || '') : '');
     });
   });
   document.getElementById('dr-daily-log').value = data.dailyLog || '';
 }
+
+function quickFill(map) {
+  Object.keys(map).forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = map[id];
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+document.getElementById('teacher-names').innerHTML = TEACHER_NAMES.map(n => `<option value="${esc(n)}"></option>`).join('');
 
 async function saveDutyReport() {
   const date = document.getElementById('dr-date').value || todayISO();
@@ -1167,7 +1189,8 @@ function printReport() {
 
     const schedule = await getDutySchedule();
     const daySchedule = schedule[dayKeyFromDate(date)] || {};
-    const reporters = ['gate', 'building', 'flag']
+    // ช่องลงนามมี 2 ที่ = ครูเวรประจำวัน 2 คน (หน้าประตู + เสาธง) ผู้ตรวจอาคารมีชื่อในตารางจุดที่ 3 อยู่แล้ว
+    const reporters = ['gate', 'flag', 'building']
       .map(s => (dutyData && dutyData[s] && dutyData[s].reporter) || daySchedule[s])
       .filter(Boolean);
     const uniqueReporters = [...new Set(reporters)];
@@ -1234,9 +1257,8 @@ function renderDutyTable() {
     const row = _dutySchedule[d] || {};
     return `<tr>
       <td><strong>${DUTY_DAY_LBL[d]}</strong></td>
-      <td><input type="text" id="duty-${d}-gate" value="${(row.gate||'').replace(/"/g,'&quot;')}" placeholder="ชื่อครู"></td>
-      <td><input type="text" id="duty-${d}-building" value="${(row.building||'').replace(/"/g,'&quot;')}" placeholder="ชื่อครู"></td>
-      <td><input type="text" id="duty-${d}-flag" value="${(row.flag||'').replace(/"/g,'&quot;')}" placeholder="ชื่อครู"></td>
+      <td><input type="text" id="duty-${d}-gate" list="teacher-names" value="${(row.gate||'').replace(/"/g,'&quot;')}" placeholder="ชื่อครู"></td>
+      <td><input type="text" id="duty-${d}-flag" list="teacher-names" value="${(row.flag||'').replace(/"/g,'&quot;')}" placeholder="ชื่อครู"></td>
     </tr>`;
   }).join('');
 }
@@ -1262,7 +1284,6 @@ async function saveDutySchedule() {
   DUTY_DAYS.forEach(d => {
     data[d] = {
       gate:     document.getElementById('duty-' + d + '-gate').value.trim(),
-      building: document.getElementById('duty-' + d + '-building').value.trim(),
       flag:     document.getElementById('duty-' + d + '-flag').value.trim()
     };
   });
