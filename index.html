@@ -1374,23 +1374,26 @@ let _retryTimer    = null;
 let _gradePins     = {};   // โหลดจาก Firestore config/app
 let _adminPin      = null; // null = ยังโหลดไม่เสร็จ, '' = ยังไม่ได้ตั้ง
 
+let authReady = Promise.resolve(false); // resolve เมื่อ sign in (ไม่ระบุตัวตน) เสร็จ — Firestore Rules ต้องการก่อนอ่าน/เขียนทุกอย่าง
+
 function initFirebase() {
   if (!USE_FIREBASE) { setConn('local'); return; }
   try {
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     db = firebase.firestore();
     setConn('connecting');
-    // ต้อง sign in (แบบไม่ระบุตัวตน) ก่อน ไม่งั้น Firestore Rules จะปฏิเสธการเขียนข้อมูล
-    firebase.auth().signInAnonymously().catch(e => console.error('auth error', e));
-    startRealtimeListener();
-    db.collection('config').doc('app').get()
-      .then(doc => {
-        if (doc.exists) {
-          if (doc.data().grade_pins) _gradePins = doc.data().grade_pins;
-          _adminPin = doc.data().admin_pin || '';
-        } else { _adminPin = ''; }
-      })
-      .catch(() => { _adminPin = ''; });
+    authReady = firebase.auth().signInAnonymously().then(() => true).catch(e => { console.error('auth error', e); return false; });
+    authReady.then(() => {
+      startRealtimeListener();
+      db.collection('config').doc('app').get()
+        .then(doc => {
+          if (doc.exists) {
+            if (doc.data().grade_pins) _gradePins = doc.data().grade_pins;
+            _adminPin = doc.data().admin_pin || '';
+          } else { _adminPin = ''; }
+        })
+        .catch(() => { _adminPin = ''; });
+    });
   } catch(e) { setConn('offline', e.message); scheduleRetry(); }
 }
 
@@ -1507,6 +1510,7 @@ async function syncPendingRecords() {
       delete toSave.id;
       const ref = await db.collection(COL).add(toSave);
       await ref.update({ id: ref.id });
+      syncRosterDoc({ ...toSave, id: ref.id });
       local = local.filter(r => r.id !== rec.id);
       localStorage.setItem('sv_bk', JSON.stringify(local));
       synced++;
@@ -1514,10 +1518,24 @@ async function syncPendingRecords() {
   }
   if (synced > 0) _showSyncedToast(synced);
 }
+// รายชื่อสำหรับระบบเช็คชื่อ (collection roster) ให้ตรงกับข้อมูลนักเรียนอัตโนมัติ — คัดลอกเฉพาะ 5 ฟิลด์ ไม่รวมข้อมูลอ่อนไหว
+// ถ้าซิงค์ไม่สำเร็จ ไม่กระทบการบันทึกข้อมูลนักเรียน (ผู้ดูแลกด "ซิงค์รายชื่อตอนนี้" ในระบบเช็คชื่อซ้ำได้)
+function syncRosterDoc(r) {
+  if (!db || !r || !r.id || r.id.startsWith('loc_')) return;
+  const no = typeof r.studentNo === 'string' ? (parseInt(r.studentNo, 10) || null) : (r.studentNo ?? null);
+  db.collection('roster').doc(r.id).set({
+    studentName: r.studentName || '',
+    gradeLevel: r.gradeLevel || '',
+    studentNo: no,
+    gender: r.gender || '',
+    teacher: r.teacher || ''
+  }).catch(e => console.warn('roster sync failed', e));
+}
 async function load() {
   if (db && _unsubscribe && _listenerFired) return; // listener ส่งข้อมูลแล้ว ไม่ต้อง fetch ซ้ำ
   if (db) {
     try {
+      await authReady;
       await syncPendingRecords();
       const snap = await db.collection(COL).orderBy('ts','desc').get();
       _recs = snap.docs.map(d => ({...d.data(), id: d.id}));
@@ -1542,6 +1560,7 @@ async function upsert(data) {
         data.id = ref.id;
         await ref.update({ id: ref.id });
       }
+      syncRosterDoc(data);
       setConn('online');
     } catch(e) { setConn('offline'); localUpsert(data); _showOfflineToast(); }
   } else { localUpsert(data); _showOfflineToast(); }
@@ -1554,7 +1573,13 @@ function localUpsert(data) {
   localStorage.setItem('sv_bk', JSON.stringify(_recs));
 }
 async function del(id) {
-  if (db) { try { await db.collection(COL).doc(id).delete(); setConn('online'); } catch(e) { setConn('offline'); } }
+  if (db) {
+    try {
+      await db.collection(COL).doc(id).delete();
+      db.collection('roster').doc(id).delete().catch(e => console.warn('roster delete failed', e));
+      setConn('online');
+    } catch(e) { setConn('offline'); }
+  }
   _recs = _recs.filter(r => r.id !== id);
   localStorage.setItem('sv_bk', JSON.stringify(_recs));
 }
@@ -3352,6 +3377,7 @@ async function renderSurvey() {
   const sem = month>=5&&month<=9 ? 1 : 2;
 
   try {
+    await authReady;
     let q = db.collection(SURVEY_COL).where('year','==',year).where('semester','==',sem);
     if (gradeFilter !== 'all') q = q.where('grade','==',gradeFilter);
     const snap = await q.get();
@@ -3646,6 +3672,7 @@ async function checkCriticalAlert() {
     const now = new Date(), month = now.getMonth()+1;
     const year = now.getFullYear()+543 - (month<=4 ? 1 : 0);
     const sem = month>=5&&month<=9 ? 1 : 2;
+    await authReady;
     const snap = await db.collection(SURVEY_COL)
       .where('year','==',year).where('semester','==',sem)
       .where('riskLevel','==','critical').get();

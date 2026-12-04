@@ -544,14 +544,16 @@ function restoreAllPillVisuals() {
 }
 
 // ── INIT FIREBASE ──
+let authReady = Promise.resolve(false); // Firestore Rules ต้อง sign in ก่อนอ่าน/เขียนทุกครั้ง
 try {
   firebase.initializeApp(FIREBASE_CONFIG);
   db = firebase.firestore();
   // ต้อง sign in (แบบไม่ระบุตัวตน) ก่อน ไม่งั้น Firestore Rules จะปฏิเสธการเขียนข้อมูล
-  firebase.auth().signInAnonymously().catch(e => console.error('auth error', e));
-  db.collection('config').doc('app').get()
-    .then(doc => { if (doc.exists) _surveyPin = doc.data().survey_pin || null; })
-    .catch(() => {});
+  authReady = firebase.auth().signInAnonymously().then(() => true).catch(e => { console.error('auth error', e); return false; });
+  authReady.then(() =>
+    db.collection('config').doc('app').get()
+      .then(doc => { if (doc.exists) _surveyPin = doc.data().survey_pin || null; })
+      .catch(() => {}));
 } catch(e){ console.warn('Firebase init failed',e); }
 
 checkDraftOnLoad();
@@ -588,6 +590,7 @@ async function doLogin(){
       const month = now.getMonth()+1;
       const year  = now.getFullYear() + 543 - (month <= 4 ? 1 : 0); // ปีการศึกษาเริ่ม พ.ค.
       const sem   = month >= 5 && month <= 9 ? 1 : 2;
+      await authReady;
       const snap  = await db.collection(SURVEY_COL)
         .where('grade','==',grade)
         .where('studentNo','==',parseInt(no))
@@ -744,6 +747,7 @@ async function submitSurvey(){
   showLoad(true);
   try {
     if(db){
+      await authReady;
       await db.collection(SURVEY_COL).add(data);
     }
     localStorage.removeItem(DRAFT_KEY);
