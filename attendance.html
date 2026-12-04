@@ -86,6 +86,11 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 .duty-table th{background:var(--pri-ll);color:var(--pri-d);font-weight:700}
 .duty-table td input{width:100%;border:none;font-size:.85rem;font-family:inherit;padding:4px}
 .duty-table td input:focus{outline:1.5px solid var(--pri);border-radius:4px}
+.ver-banner{position:sticky;top:0;z-index:300;padding:10px 14px;font-size:.85rem;font-weight:700;text-align:center;line-height:1.5}
+.ver-banner button{font-family:inherit;font-weight:700;font-size:.82rem;border-radius:8px;border:1.5px solid currentColor;background:#fff;color:inherit;padding:3px 10px;cursor:pointer}
+.ver-hard{background:var(--dan);color:#fff}
+.ver-hard button{color:var(--dan)}
+.ver-soft{background:#fff7ed;color:var(--warn);border-bottom:1px solid #fed7aa}
 .save-status{font-size:.82rem;font-weight:700;margin-bottom:var(--sp-2);display:flex;align-items:center;gap:6px}
 .save-status::before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor;flex-shrink:0}
 .save-status:empty{display:none}
@@ -153,6 +158,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 </head>
 <body>
 
+<div id="ver-banner" class="ver-banner hidden"></div>
 <div class="topbar">
   <a class="tb-logo" href="index.html" title="กลับหน้าเลือกระบบ">จิกดู่วิทยา <span>เช็คชื่อนักเรียน</span></a>
   <button class="btn-gear" onclick="go('settings')" aria-label="ตั้งค่า">
@@ -490,6 +496,37 @@ let _adminPin = null;
 let _lateThreshold = '08:00';
 let _dutySchedule = {};
 
+// ── กันหน้าเก่าที่เปิดค้างไว้ไปบันทึกทับข้อมูล ──
+// APP_BUILD เพิ่มทุกครั้งที่แก้ไฟล์นี้ / MIN_SAFE_BUILD เพิ่มให้เท่า APP_BUILD เมื่อแก้บั๊กที่ทำให้ข้อมูลเสียหาย
+// หน้าที่เปิดค้างด้วยเวอร์ชันต่ำกว่า MIN_SAFE_BUILD บนเซิร์ฟเวอร์จะถูกบล็อกไม่ให้บันทึกจนกว่าจะรีเฟรช
+const APP_BUILD = 2;
+const MIN_SAFE_BUILD = 2;
+let _verBlocked = false;
+async function checkAppVersion() {
+  try {
+    const res = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' });
+    const txt = await res.text();
+    const latest = Number((txt.match(/const APP_BUILD = (\d+);/) || [])[1]);
+    const minSafe = Number((txt.match(/const MIN_SAFE_BUILD = (\d+);/) || [])[1]);
+    const banner = document.getElementById('ver-banner');
+    if (minSafe && minSafe > APP_BUILD) {
+      _verBlocked = true;
+      banner.className = 'ver-banner ver-hard';
+      banner.innerHTML = 'หน้านี้เป็นเวอร์ชันเก่าและบันทึกข้อมูลไม่ได้ เพื่อกันข้อมูลเสียหาย — ' +
+        '<button type="button" onclick="location.reload()">กดรีเฟรชตอนนี้</button> ' +
+        '<span style="font-weight:400">(รีเฟรชแล้วให้เช็คชื่อ/กรอกใหม่)</span>';
+    } else if (latest && latest > APP_BUILD) {
+      _verBlocked = false;
+      banner.className = 'ver-banner ver-soft';
+      banner.innerHTML = 'มีเวอร์ชันใหม่ของระบบ — ' + '<button type="button" onclick="location.reload()">รีเฟรช</button> (บันทึกให้เรียบร้อยก่อนแล้วค่อยรีเฟรชก็ได้)';
+    } else {
+      _verBlocked = false;
+      banner.className = 'ver-banner hidden';
+    }
+  } catch (e) { /* เครือข่ายมีปัญหา: ไม่บล็อก ปล่อยให้ลองบันทึกตามปกติ */ }
+  return !_verBlocked;
+}
+
 try {
   firebase.initializeApp(FIREBASE_CONFIG);
   db = firebase.firestore();
@@ -747,6 +784,12 @@ function updateNote(studentId, val) {
 // (กันครูอีกคนในชั้นเดียวกันที่เช็คไว้ก่อนหน้า ถูกเขียนทับด้วยข้อมูลเก่าในหน้านี้)
 async function saveAttendance() {
   const msg = document.getElementById('chk-save-msg');
+  if (!(await checkAppVersion())) {
+    setSaveStatus('chk-status', 'err', 'บันทึกไม่ได้ — หน้านี้เป็นเวอร์ชันเก่า');
+    msg.className = 'msg err';
+    msg.textContent = 'กรุณารีเฟรชหน้าก่อน แล้วเช็คชื่อใหม่ (เพื่อกันข้อมูลเสียหาย)';
+    return;
+  }
   if (!_attDirty && _attDocExists) {
     msg.className = 'msg';
     msg.textContent = 'ไม่มีการเปลี่ยนแปลงตั้งแต่บันทึกล่าสุด';
@@ -1125,6 +1168,12 @@ async function saveDutyReport() {
   });
   data.dailyLog = document.getElementById('dr-daily-log').value.trim();
   data.headOfDuty = document.getElementById('dr-head-of-duty').value.trim();
+  if (!(await checkAppVersion())) {
+    setSaveStatus('dr-status', 'err', 'บันทึกไม่ได้ — หน้านี้เป็นเวอร์ชันเก่า');
+    msg.className = 'msg err';
+    msg.textContent = 'กรุณารีเฟรชหน้าก่อน แล้วกรอกใหม่ (เพื่อกันข้อมูลเสียหาย)';
+    return;
+  }
   if (!_dutyDirty && _dutyDocExists) {
     msg.className = 'msg';
     msg.textContent = 'ไม่มีการเปลี่ยนแปลงตั้งแต่บันทึกล่าสุด';
@@ -1434,6 +1483,8 @@ async function saveDutySchedule() {
 }
 
 renderView();
+checkAppVersion();
+setInterval(checkAppVersion, 5 * 60 * 1000);
 </script>
 </body>
 </html>
