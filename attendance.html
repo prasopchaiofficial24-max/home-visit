@@ -141,6 +141,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 .p-sign-line{display:inline-block;flex:1;border-bottom:1px dashed #333;height:14px}
 .p-sign-role{margin-top:2px}
 .p-sign-name{color:#333}
+.p-name-blank{display:inline-block;min-width:150px;height:14px;border-bottom:1px dashed #333;vertical-align:bottom}
 @media print{
   @page{size:A4 portrait;margin:1.2cm 1.8cm}
   body.printing-duty .topbar,body.printing-duty .wrap{display:none !important}
@@ -285,6 +286,13 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
       <div class="card" style="margin-bottom:var(--sp-4)">
         <div class="fg"><label>บันทึกเหตุการณ์วันนี้ (ภาพรวมทั้งวัน)</label><input type="text" id="dr-daily-log" placeholder="ไม่มีเหตุการณ์ผิดปกติ / ระบุเหตุการณ์"></div>
         <button type="button" class="quick-btn" style="margin-bottom:0" onclick="quickFill({'dr-daily-log':'ไม่มีเหตุการณ์ผิดปกติ'})">ไม่มีเหตุการณ์ผิดปกติ</button>
+      </div>
+
+      <div class="card" style="margin-bottom:var(--sp-4)">
+        <div class="fg" style="margin-bottom:0">
+          <label>หัวหน้าเวรประจำวัน <span style="font-weight:400;color:var(--muted);font-size:.76rem">(ชื่อที่จะพิมพ์ในช่องลงนาม ถ้าไม่กรอก ใบพิมพ์จะเว้นที่ให้เขียนชื่อด้วยมือ)</span></label>
+          <input type="text" id="dr-head-of-duty" list="teacher-names" placeholder="พิมพ์ชื่อหัวหน้าเวร (ไม่บังคับ)">
+        </div>
       </div>
       <datalist id="teacher-names"></datalist>
 
@@ -450,7 +458,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
       <div class="p-sign-block">
         <div class="p-sign-line-wrap">(<span class="p-sign-line"></span>)</div>
         <div class="p-sign-role">หัวหน้าเวรประจำวัน</div>
-        <div class="p-sign-name">(&nbsp;)</div>
+        <div class="p-sign-name">(<span id="p-sign-head"></span>)</div>
       </div>
     </div>
     <div class="p-sign-row">
@@ -1081,6 +1089,7 @@ async function loadDutyReport() {
     });
   });
   document.getElementById('dr-daily-log').value = data.dailyLog || '';
+  document.getElementById('dr-head-of-duty').value = data.headOfDuty || '';
 
   if (prefilledOnSaved) {
     _dutyDirty = true;
@@ -1115,6 +1124,7 @@ async function saveDutyReport() {
     });
   });
   data.dailyLog = document.getElementById('dr-daily-log').value.trim();
+  data.headOfDuty = document.getElementById('dr-head-of-duty').value.trim();
   if (!_dutyDirty && _dutyDocExists) {
     msg.className = 'msg';
     msg.textContent = 'ไม่มีการเปลี่ยนแปลงตั้งแต่บันทึกล่าสุด';
@@ -1136,6 +1146,7 @@ async function saveDutyReport() {
       if (((v[section] || {})[f] || '') !== data[section][f]) bad.push(section + '.' + f);
     }));
     if ((v.dailyLog || '') !== data.dailyLog) bad.push('dailyLog');
+    if ((v.headOfDuty || '') !== data.headOfDuty) bad.push('headOfDuty');
     if (bad.length) {
       _dutyDirty = true;
       setSaveStatus('dr-status', 'err', 'บันทึกไม่ครบ — ยังไม่ปลอดภัย');
@@ -1311,8 +1322,15 @@ function printReport() {
       .map(s => (dutyData && dutyData[s] && dutyData[s].reporter) || daySchedule[s])
       .filter(Boolean);
     const uniqueReporters = [...new Set(reporters)];
-    document.getElementById('p-sign-teacher1').textContent = uniqueReporters[0] || '';
-    document.getElementById('p-sign-teacher2').textContent = uniqueReporters[1] || '';
+    // ชื่อที่ไม่มี → เว้นเส้นประยาวๆ ในวงเล็บให้เขียนชื่อด้วยมือได้ (เดิมเป็นวงเล็บว่างที่แคบเกินจะเขียน)
+    const fillName = (id, name) => {
+      const el = document.getElementById(id);
+      el.textContent = name || '';
+      el.className = name ? '' : 'p-name-blank';
+    };
+    fillName('p-sign-teacher1', uniqueReporters[0]);
+    fillName('p-sign-teacher2', uniqueReporters[1]);
+    fillName('p-sign-head', dutyData && dutyData.headOfDuty);
 
     document.body.classList.add('printing-duty');
     window.print();
