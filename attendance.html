@@ -86,6 +86,13 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
 .duty-table th{background:var(--pri-ll);color:var(--pri-d);font-weight:700}
 .duty-table td input{width:100%;border:none;font-size:.85rem;font-family:inherit;padding:4px}
 .duty-table td input:focus{outline:1.5px solid var(--pri);border-radius:4px}
+.save-status{font-size:.82rem;font-weight:700;margin-bottom:var(--sp-2);display:flex;align-items:center;gap:6px}
+.save-status::before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor;flex-shrink:0}
+.save-status:empty{display:none}
+.ss-none{color:var(--muted)}
+.ss-dirty{color:var(--warn)}
+.ss-ok{color:var(--sec)}
+.ss-err{color:var(--dan)}
 .quick-btn{background:var(--pri-l);color:var(--pri-d);border:1px solid rgba(200,16,46,.2);border-radius:999px;padding:6px 14px;font-size:.78rem;font-weight:600;font-family:inherit;cursor:pointer;margin-bottom:var(--sp-3)}
 .quick-btn:hover{background:rgba(200,16,46,.15)}
 .msg{font-size:.8rem;min-height:18px;margin-top:var(--sp-3)}
@@ -219,6 +226,7 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
       <div class="att-summary" id="chk-summary"></div>
       <div id="check-rows"></div>
       <div class="chk-save-bar">
+        <div class="save-status ss-none" id="chk-status"></div>
         <button class="btn btn-pri" style="width:100%" onclick="saveAttendance()">บันทึกการเช็คชื่อ</button>
         <div class="msg" id="chk-save-msg"></div>
       </div>
@@ -280,8 +288,11 @@ body{font-family:'Prompt','Sarabun','Noto Sans Thai',Arial,sans-serif;background
       </div>
       <datalist id="teacher-names"></datalist>
 
-      <button class="btn btn-pri" style="width:100%" onclick="saveDutyReport()">บันทึกรายงานครูเวร</button>
-      <div class="msg" id="dr-save-msg"></div>
+      <div class="chk-save-bar">
+        <div class="save-status ss-none" id="dr-status"></div>
+        <button class="btn btn-pri" style="width:100%" onclick="saveDutyReport()">บันทึกรายงานครูเวร</button>
+        <div class="msg" id="dr-save-msg"></div>
+      </div>
     </div>
   </div>
 
@@ -549,7 +560,9 @@ let _attRecords = {}; // studentId -> {status, note}
 let _checkLoggedIn = false;
 let _attDirty = false;
 let _attTouched = new Set();
+let _attDocExists = false;
 let _dutyDirty = false;
+let _dutyDocExists = false;
 
 window.addEventListener('beforeunload', e => {
   if ((_checkLoggedIn && _attDirty) || _dutyDirty) { e.preventDefault(); e.returnValue = ''; }
@@ -636,6 +649,8 @@ async function startCheck(session) {
   _attTouched = new Set();
   _roster.forEach(s => { _attRecords[s.id] = { status: 'present', note: '' }; });
 
+  _attDocExists = false;
+  let loadedAt = null;
   try {
     const docId = `${_checkDate}_${grade}_${session}`;
     const existing = await db.collection(ATT_COL).doc(docId).get();
@@ -644,6 +659,9 @@ async function startCheck(session) {
       Object.keys(recs).forEach(sid => {
         if (_attRecords[sid]) _attRecords[sid] = { status: recs[sid].status || 'present', note: recs[sid].note || '' };
       });
+      _attDocExists = Object.keys(recs).length > 0;
+      const ts = existing.data().updatedAt;
+      if (ts && ts.toDate) loadedAt = fmtTime(ts.toDate());
     }
   } catch (e) {}
 
@@ -651,6 +669,9 @@ async function startCheck(session) {
   _attDirty = false;
   document.getElementById('check-login').classList.add('hidden');
   document.getElementById('check-list').classList.remove('hidden');
+  const m0 = document.getElementById('chk-save-msg'); m0.className = 'msg'; m0.textContent = '';
+  if (_attDocExists) setSaveStatus('chk-status', 'ok', 'มีข้อมูลที่บันทึกไว้แล้ว' + (loadedAt ? ` (อัปเดต ${loadedAt})` : ''));
+  else setSaveStatus('chk-status', 'none', 'ยังไม่ได้บันทึกรอบนี้ (ทุกคนเริ่มต้นเป็น "มา")');
   renderCheckList();
 }
 
@@ -682,12 +703,23 @@ function renderCheckSummary() {
   ).join('');
 }
 
+function setSaveStatus(id, kind, text) {
+  const el = document.getElementById(id);
+  el.className = 'save-status ss-' + kind;
+  el.textContent = text;
+}
+function fmtTime(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function markAttEdited(studentId) {
   _attTouched.add(studentId);
   _attDirty = true;
   const msg = document.getElementById('chk-save-msg');
   msg.className = 'msg';
   msg.textContent = '';
+  setSaveStatus('chk-status', 'dirty', `ยังไม่ได้บันทึก (แก้ไข ${_attTouched.size} คน)`);
 }
 
 function setStatus(studentId, status) {
@@ -707,6 +739,13 @@ function updateNote(studentId, val) {
 // (กันครูอีกคนในชั้นเดียวกันที่เช็คไว้ก่อนหน้า ถูกเขียนทับด้วยข้อมูลเก่าในหน้านี้)
 async function saveAttendance() {
   const msg = document.getElementById('chk-save-msg');
+  if (!_attDirty && _attDocExists) {
+    msg.className = 'msg';
+    msg.textContent = 'ไม่มีการเปลี่ยนแปลงตั้งแต่บันทึกล่าสุด';
+    return;
+  }
+  msg.className = 'msg'; msg.textContent = '';
+  setSaveStatus('chk-status', 'none', 'กำลังบันทึก...');
   const docId = `${_checkDate}_${_checkGrade}_${_checkSession}`;
   const ref = db.collection(ATT_COL).doc(docId);
   const mine = sid => ({ status: _attRecords[sid].status, note: (_attRecords[sid].note || '').trim() });
@@ -739,12 +778,33 @@ async function saveAttendance() {
     Object.keys(finalRecords).forEach(sid => {
       if (_attRecords[sid]) _attRecords[sid] = { status: finalRecords[sid].status || 'present', note: finalRecords[sid].note || '' };
     });
+
+    // อ่านกลับจากเซิร์ฟเวอร์มายืนยันว่าข้อมูลที่เก็บไว้ตรงกับที่เห็นบนจอจริง ไม่ใช่แค่คำสั่งเขียนสำเร็จ
+    const verify = await ref.get({ source: 'server' });
+    const vrec = (verify.exists && verify.data().records) || {};
+    const bad = Object.keys(_attRecords).filter(sid => !vrec[sid] || vrec[sid].status !== _attRecords[sid].status);
+    if (bad.length) {
+      _attDirty = true;
+      renderCheckList();
+      setSaveStatus('chk-status', 'err', 'บันทึกไม่ครบ — ยังไม่ปลอดภัย');
+      msg.className = 'msg err';
+      msg.textContent = `ตรวจพบ ${bad.length} คนที่ข้อมูลในระบบไม่ตรงกับหน้าจอ กรุณากดบันทึกอีกครั้ง ถ้ายังเป็นอีกให้แจ้งผู้ดูแลระบบ`;
+      return;
+    }
+
+    const c = { present: 0, absent: 0, leave: 0, late: 0 };
+    Object.keys(_attRecords).forEach(sid => { c[vrec[sid].status] = (c[vrec[sid].status] || 0) + 1; });
+    const n = Object.keys(_attRecords).length;
+    const t = fmtTime(new Date());
     _attTouched = new Set();
     _attDirty = false;
+    _attDocExists = true;
     renderCheckList();
+    setSaveStatus('chk-status', 'ok', `บันทึกล่าสุด ${t}`);
     msg.className = 'msg ok';
-    msg.textContent = 'บันทึกแล้ว';
+    msg.textContent = `บันทึกแล้ว ${t} — ${_checkGrade} ${_checkSession === 'morning' ? 'รอบเช้า' : 'รอบเย็น'} ${n} คน: มา ${c.present} ขาด ${c.absent} ลา ${c.leave} สาย ${c.late}`;
   } catch (e) {
+    setSaveStatus('chk-status', 'err', 'บันทึกไม่สำเร็จ — ข้อมูลยังไม่ถูกบันทึก');
     msg.className = 'msg err';
     msg.textContent = 'บันทึกไม่สำเร็จ กรุณาลองใหม่';
   }
@@ -996,23 +1056,40 @@ async function loadDutyReport() {
   await getDutySchedule();
   updateDutyHints(date);
 
-  let data = {};
+  let data = {}, docExists = false, loadedAt = null;
   try {
     const doc = await db.collection(DUTY_COL).doc(date).get();
-    if (doc.exists) data = doc.data();
+    if (doc.exists) {
+      data = doc.data();
+      docExists = true;
+      if (data.updatedAt && data.updatedAt.toDate) loadedAt = fmtTime(data.updatedAt.toDate());
+    }
   } catch (e) {}
+  _dutyDocExists = docExists;
 
   const daySched = (_dutyScheduleCache && _dutyScheduleCache[dayKeyFromDate(date)]) || {};
+  let prefilledOnSaved = false;
   Object.keys(DUTY_FIELDS).forEach(section => {
     const sectionData = data[section] || {};
     DUTY_FIELDS[section].forEach(f => {
       const el = document.getElementById(`dr-${section}-${f}`);
       if (!el) return;
       // ผู้บันทึกเวรหน้าประตู/เสาธงที่ยังว่าง ใส่ชื่อตามตารางเวรให้ก่อน (แก้ได้ถ้ามีคนแทน) ส่วนตรวจอาคารไม่มีตาราง ให้กรอกเอง
-      el.value = sectionData[f] || (f === 'reporter' && section !== 'building' ? (daySched[section] || '') : '');
+      const pre = (f === 'reporter' && section !== 'building') ? (daySched[section] || '') : '';
+      el.value = sectionData[f] || pre;
+      if (!sectionData[f] && pre && docExists) prefilledOnSaved = true;
     });
   });
   document.getElementById('dr-daily-log').value = data.dailyLog || '';
+
+  if (prefilledOnSaved) {
+    _dutyDirty = true;
+    setSaveStatus('dr-status', 'dirty', 'ยังไม่ได้บันทึก (เติมชื่อตามตารางเวรให้แล้ว)');
+  } else if (docExists) {
+    setSaveStatus('dr-status', 'ok', 'มีรายงานที่บันทึกไว้แล้ว' + (loadedAt ? ` (อัปเดต ${loadedAt})` : ''));
+  } else {
+    setSaveStatus('dr-status', 'none', `ยังไม่ได้บันทึกรายงานวันที่ ${thaiDateLabel(date)}`);
+  }
 }
 
 function quickFill(map) {
@@ -1038,15 +1115,46 @@ async function saveDutyReport() {
     });
   });
   data.dailyLog = document.getElementById('dr-daily-log').value.trim();
+  if (!_dutyDirty && _dutyDocExists) {
+    msg.className = 'msg';
+    msg.textContent = 'ไม่มีการเปลี่ยนแปลงตั้งแต่บันทึกล่าสุด';
+    return;
+  }
+  msg.className = 'msg'; msg.textContent = '';
+  setSaveStatus('dr-status', 'none', 'กำลังบันทึก...');
+  const ref = db.collection(DUTY_COL).doc(date);
   try {
-    await db.collection(DUTY_COL).doc(date).set({
+    await ref.set({
       ...data,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     }, { merge: true });
+
+    // อ่านกลับจากเซิร์ฟเวอร์มายืนยันว่าข้อมูลที่เก็บไว้ตรงกับที่กรอก
+    const v = (await ref.get({ source: 'server' })).data() || {};
+    const bad = [];
+    Object.keys(DUTY_FIELDS).forEach(section => DUTY_FIELDS[section].forEach(f => {
+      if (((v[section] || {})[f] || '') !== data[section][f]) bad.push(section + '.' + f);
+    }));
+    if ((v.dailyLog || '') !== data.dailyLog) bad.push('dailyLog');
+    if (bad.length) {
+      _dutyDirty = true;
+      setSaveStatus('dr-status', 'err', 'บันทึกไม่ครบ — ยังไม่ปลอดภัย');
+      msg.className = 'msg err';
+      msg.textContent = `ตรวจพบ ${bad.length} ช่องที่ข้อมูลในระบบไม่ตรงกับที่กรอก กรุณากดบันทึกอีกครั้ง ถ้ายังเป็นอีกให้แจ้งผู้ดูแลระบบ`;
+      return;
+    }
+
+    const LABEL = { 'gate.incident': 'เหตุการณ์หน้าประตู', 'gate.reporter': 'ผู้บันทึกหน้าประตู', 'building.condition': 'ความเรียบร้อยอาคาร', 'building.electric': 'ไฟ', 'building.water': 'น้ำ', 'building.damage': 'ความเสียหาย', 'building.reporter': 'ผู้ตรวจอาคาร', 'flag.topic': 'หัวข้อเสาธง', 'flag.reporter': 'ผู้บันทึกเสาธง', 'dailyLog': 'บันทึกทั้งวัน' };
+    const empty = Object.keys(LABEL).filter(k => (k === 'dailyLog' ? data.dailyLog : data[k.split('.')[0]][k.split('.')[1]]) === '');
+    const total = Object.keys(LABEL).length;
+    const t = fmtTime(new Date());
     _dutyDirty = false;
+    _dutyDocExists = true;
+    setSaveStatus('dr-status', 'ok', `บันทึกล่าสุด ${t}`);
     msg.className = 'msg ok';
-    msg.textContent = 'บันทึกแล้ว';
+    msg.textContent = `บันทึกแล้ว ${t} — วันที่ ${thaiDateLabel(date)} กรอก ${total - empty.length} จาก ${total} ช่อง` + (empty.length ? ` (ยังว่าง: ${empty.map(k => LABEL[k]).join(', ')})` : '');
   } catch (e) {
+    setSaveStatus('dr-status', 'err', 'บันทึกไม่สำเร็จ — ข้อมูลยังไม่ถูกบันทึก');
     msg.className = 'msg err';
     msg.textContent = 'บันทึกไม่สำเร็จ กรุณาลองใหม่';
   }
@@ -1058,6 +1166,7 @@ document.getElementById('duty-body').addEventListener('input', e => {
   const m = document.getElementById('dr-save-msg');
   m.className = 'msg';
   m.textContent = '';
+  setSaveStatus('dr-status', 'dirty', 'ยังไม่ได้บันทึก');
 });
 
 // ── พิมพ์รายงาน A4 ──
